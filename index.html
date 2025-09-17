@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수업 일지 앱</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @font-face {
+            font-family: 'OngleipParkDahyeon';
+            src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2411-3@1.0/Ownglyph_ParkDaHyun.woff2') format('woff2');
+            font-weight: normal;
+            font-display: swap;
+        }
+        body {
+            font-family: 'OngleipParkDahyeon', sans-serif;
+            background-color: #f0f4f8;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div id="app" class="bg-white rounded-2xl shadow-2xl p-6 md:p-10 w-full max-w-2xl transform transition-all duration-300">
+        <h1 class="text-3xl md:text-4xl font-bold text-center mb-6 text-gray-800">📝 수업 일지</h1>
+        
+        <!-- UI Elements -->
+        <div class="flex flex-col md:flex-row items-center justify-between space-y-4 md:space-y-0 md:space-x-4 mb-6">
+            <!-- Class Selector (Dropdown) -->
+            <div class="flex-1 w-full">
+                <label for="class-select" class="block text-gray-700 font-medium mb-1">🏫 학반 선택</label>
+                <select id="class-select" class="w-full p-3 border border-gray-300 rounded-xl shadow-sm focus:ring-blue-500 focus:border-blue-500 transition duration-200">
+                    <!-- Options will be populated by JS -->
+                </select>
+            </div>
+            
+            <!-- Date Picker -->
+            <div class="flex-1 w-full">
+                <label for="date-picker" class="block text-gray-700 font-medium mb-1">📅 날짜 선택</label>
+                <input type="date" id="date-picker" class="w-full p-3 border border-gray-300 rounded-xl shadow-sm focus:ring-blue-500 focus:border-blue-500 transition duration-200">
+            </div>
+        </div>
+
+        <!-- Schedule and Memo Section -->
+        <div id="schedule-container" class="space-y-4">
+            <!-- Schedule entries will be populated here by JS -->
+        </div>
+
+        <!-- Save Button -->
+        <div class="mt-8 text-center">
+            <button id="save-button" class="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-bold rounded-full shadow-lg hover:bg-blue-700 transition duration-300 transform hover:scale-105">
+                저장 ✅
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal for editing/deleting -->
+    <div id="modal-overlay" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-md transform transition-all duration-300 scale-95 opacity-0" id="modal-content">
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">📝 기록 수정/삭제</h2>
+            <textarea id="modal-memo-text" class="w-full p-3 border border-gray-300 rounded-xl mb-4 h-32 focus:ring-blue-500 focus:border-blue-500"></textarea>
+            <div class="flex justify-end space-x-2">
+                <button id="modal-delete-button" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition duration-200">삭제 🗑️</button>
+                <button id="modal-save-button" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition duration-200">수정 ✅</button>
+                <button id="modal-close-button" class="px-4 py-2 bg-gray-300 text-gray-800 rounded-lg hover:bg-gray-400 transition duration-200">취소 ❌</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const classSelect = document.getElementById('class-select');
+            const datePicker = document.getElementById('date-picker');
+            const scheduleContainer = document.getElementById('schedule-container');
+            const saveButton = document.getElementById('save-button');
+            
+            const modalOverlay = document.getElementById('modal-overlay');
+            const modalContent = document.getElementById('modal-content');
+            const modalMemoText = document.getElementById('modal-memo-text');
+            const modalSaveButton = document.getElementById('modal-save-button');
+            const modalDeleteButton = document.getElementById('modal-delete-button');
+            const modalCloseButton = document.getElementById('modal-close-button');
+
+            // Sample data for classes and schedules
+            const classes = ['1학년 1반', '1학년 2반', '2학년 1반', '2학년 2반'];
+            const classSchedules = {
+                '1학년 1반': ['국어', '수학', '영어', '과학', '체육', '사회', '미술', '창체'],
+                '1학년 2반': ['수학', '국어', '과학', '영어', '음악', '사회', '기술', '창체'],
+                '2학년 1반': ['영어', '미술', '국어', '수학', '사회', '과학', '창체', '자율'],
+                '2학년 2반': ['과학', '국어', '수학', '체육', '영어', '음악', '자율', '창체']
+            };
+
+            let currentEditingElement = null;
+
+            // Initialize select options
+            classes.forEach(cls => {
+                const option = document.createElement('option');
+                option.value = cls;
+                option.textContent = cls;
+                classSelect.appendChild(option);
+            });
+
+            // Set today's date
+            datePicker.valueAsDate = new Date();
+
+            // Function to render the schedule based on selected class
+            const renderSchedule = () => {
+                scheduleContainer.innerHTML = '';
+                const selectedClass = classSelect.value;
+                const schedule = classSchedules[selectedClass] || [];
+
+                for (let i = 0; i < 8; i++) {
+                    const subject = schedule[i] || '수업 없음';
+                    const memoId = `${selectedClass}-${datePicker.value}-period-${i + 1}`;
+                    const entry = document.createElement('div');
+                    entry.id = memoId;
+                    entry.className = 'bg-gray-100 p-4 rounded-xl shadow-sm flex flex-col md:flex-row md:items-center space-y-2 md:space-y-0 md:space-x-4 transition-all duration-200 hover:bg-gray-200 cursor-pointer';
+                    
+                    entry.innerHTML = `
+                        <div class="flex-shrink-0 font-semibold text-lg text-blue-600 w-16 text-center">
+                            ${i + 1}교시 ⏰
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-semibold text-gray-800 text-lg">📖 ${subject}</h3>
+                            <p class="memo-text text-gray-600 text-sm italic mt-1">
+                                🖊️ <!-- Memo text will be here -->
+                            </p>
+                        </div>
+                        <div class="flex-shrink-0 text-gray-500">
+                            <span class="edit-icon transform transition duration-200 hover:scale-125 hover:text-blue-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                </svg>
+                            </span>
+                        </div>
+                    `;
+                    
+                    scheduleContainer.appendChild(entry);
+                    
+                    // Add event listener to open modal on click
+                    entry.addEventListener('click', () => openModal(entry));
+                }
+                loadMemos();
+            };
+
+            // Function to open the modal
+            const openModal = (element) => {
+                currentEditingElement = element;
+                const memoText = element.querySelector('.memo-text').textContent.trim();
+                modalMemoText.value = memoText === '내용 없음' ? '' : memoText.replace('🖊️ ', '');
+                
+                modalOverlay.classList.remove('hidden');
+                setTimeout(() => {
+                    modalContent.classList.remove('scale-95', 'opacity-0');
+                    modalContent.classList.add('scale-100', 'opacity-100');
+                }, 10);
+            };
+
+            // Function to close the modal
+            const closeModal = () => {
+                modalContent.classList.remove('scale-100', 'opacity-100');
+                modalContent.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => {
+                    modalOverlay.classList.add('hidden');
+                }, 300);
+            };
+
+            // Event listeners for modal buttons
+            modalCloseButton.addEventListener('click', closeModal);
+            modalSaveButton.addEventListener('click', () => {
+                if (currentEditingElement) {
+                    const memoText = modalMemoText.value.trim();
+                    const memoId = currentEditingElement.id;
+                    const memoData = JSON.parse(localStorage.getItem('memos')) || {};
+                    memoData[memoId] = memoText;
+                    localStorage.setItem('memos', JSON.stringify(memoData));
+                    
+                    updateMemoDisplay(currentEditingElement, memoText);
+                    closeModal();
+                }
+            });
+
+            modalDeleteButton.addEventListener('click', () => {
+                if (currentEditingElement) {
+                    const memoId = currentEditingElement.id;
+                    const memoData = JSON.parse(localStorage.getItem('memos')) || {};
+                    delete memoData[memoId];
+                    localStorage.setItem('memos', JSON.stringify(memoData));
+                    
+                    updateMemoDisplay(currentEditingElement, '');
+                    closeModal();
+                }
+            });
+
+            // Function to update the displayed memo text
+            const updateMemoDisplay = (element, text) => {
+                const memoTextElement = element.querySelector('.memo-text');
+                memoTextElement.textContent = text ? '🖊️ ' + text : '내용 없음';
+            };
+
+            // Function to load memos from localStorage
+            const loadMemos = () => {
+                const memoData = JSON.parse(localStorage.getItem('memos')) || {};
+                const scheduleItems = scheduleContainer.querySelectorAll('[id]');
+                
+                scheduleItems.forEach(item => {
+                    const memoText = memoData[item.id] || '';
+                    updateMemoDisplay(item, memoText);
+                });
+            };
+
+            // Save all memos from the current schedule to localStorage
+            saveButton.addEventListener('click', () => {
+                const memoData = JSON.parse(localStorage.getItem('memos')) || {};
+                const scheduleItems = scheduleContainer.querySelectorAll('[id]');
+
+                scheduleItems.forEach(item => {
+                    // Check if the item has an ID and get its memo text
+                    if (item.id) {
+                        const memoTextElement = item.querySelector('.memo-text');
+                        if (memoTextElement) {
+                            const text = memoTextElement.textContent.trim();
+                            if (text !== '내용 없음' && text !== '🖊️') {
+                                memoData[item.id] = text.replace('🖊️ ', '');
+                            } else {
+                                delete memoData[item.id];
+                            }
+                        }
+                    }
+                });
+
+                localStorage.setItem('memos', JSON.stringify(memoData));
+                alert('모든 기록이 성공적으로 저장되었습니다!');
+            });
+            
+            // Event listeners for UI changes
+            classSelect.addEventListener('change', renderSchedule);
+            datePicker.addEventListener('change', () => {
+                // Check if the day is Monday to Friday
+                const selectedDate = new Date(datePicker.value);
+                const dayOfWeek = selectedDate.getDay();
+                if (dayOfWeek === 0 || dayOfWeek === 6) {
+                    alert('수업 일지는 월요일에서 금요일까지만 가능합니다.');
+                    // Reset to the nearest weekday
+                    const resetDate = new Date(selectedDate);
+                    resetDate.setDate(selectedDate.getDate() + (dayOfWeek === 0 ? 1 : -1));
+                    datePicker.valueAsDate = resetDate;
+                }
+                renderSchedule();
+            });
+
+            // Initial render
+            renderSchedule();
+        });
+    </script>
+</body>
+</html>
